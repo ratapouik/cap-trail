@@ -356,7 +356,10 @@ const DEFAULT={
 };
 let DB=load();
 function load(){try{const d=JSON.parse(localStorage.getItem(KEY));if(d&&d.version)return merge(d)}catch(e){}return structuredClone(DEFAULT)}
-function merge(d){const b=structuredClone(DEFAULT);Object.assign(b,d);b.profile=Object.assign(structuredClone(DEFAULT.profile),d.profile||{});return b}
+function merge(d){const b=structuredClone(DEFAULT);Object.assign(b,d);b.profile=Object.assign(structuredClone(DEFAULT.profile),d.profile||{});
+  // Séances HIIT Strava (Freeletics…) importées avant leur prise en compte : reclassées en renfo
+  for(const s of b.sessions||[])if(s.sport==='autre'&&s.stravaType==='HighIntensityIntervalTraining')s.sport='renfo';
+  return b}
 function save(){try{localStorage.setItem(KEY,JSON.stringify(DB))}catch(e){alert('Sauvegarde impossible dans le navigateur : '+e.message)}}
 
 /* ===== Utilitaires ===== */
@@ -561,7 +564,7 @@ let ST=(()=>{try{return JSON.parse(localStorage.getItem(ST_KEY))||{}}catch(e){re
 ST.clientId=ST.clientId||'300028';ST.relay=ST.relay||'https://cap-trail-strava.sylvain-duboscq.workers.dev';
 function stSave(){try{localStorage.setItem(ST_KEY,JSON.stringify(ST))}catch(e){}}
 const redirectUri=()=>location.origin+location.pathname;
-const STRAVA_MAP={TrailRun:'trail',Run:'route',VirtualRun:'route',WeightTraining:'renfo',Workout:'renfo',Crossfit:'renfo',Yoga:'renfo',Pilates:'renfo',
+const STRAVA_MAP={TrailRun:'trail',Run:'route',VirtualRun:'route',WeightTraining:'renfo',Workout:'renfo',Crossfit:'renfo',HighIntensityIntervalTraining:'renfo',Yoga:'renfo',Pilates:'renfo',
   Ride:'velo',VirtualRide:'velo',MountainBikeRide:'velo',GravelRide:'velo',EBikeRide:'velo',EMountainBikeRide:'velo',
   Hike:'marche',Walk:'marche',BackcountrySki:'ski',NordicSki:'ski',AlpineSki:'ski',Snowshoe:'ski'};
 
@@ -831,7 +834,7 @@ function alerts(){
   const drifts=DB.sessions.filter(s=>s.detail?.drift!=null&&parseD(s.date)>addDays(today0(),-60)&&(s.durationS||0)>=5400);
   const badDrift=drifts.filter(s=>s.detail.drift>8);
   if(badDrift.length)A.push(['orange','Data','Dérive cardiaque élevée',`${badDrift.length} sortie(s) longue(s) avec un découplage > 8 % : endurance de fond ou ravitaillement à travailler.`]);
-  if(w28.renfo<4)A.push([w28.renfo===0?'red':'orange','Renfo','Renforcement délaissé',`${w28.renfo} séance(s) de renfo sur 28 j (cible : 2 par semaine).`]);
+  if(w28.renfo<6)A.push([w28.renfo<4?'red':'orange','Renfo','Renforcement délaissé',`${fmt(w28.renfo/4,1)} séance(s) de renfo par semaine sur 28 j (cible : 2, seuil d'alerte : 1,5). Repère : environ 1,5 par semaine de janvier à mai 2025 avant le record du Pibeste, contre 0,5 en 2026.`]);
   if(p.poids&&p.poidsForme&&p.poids-p.poidsForme>=2)A.push(['orange','Data','Écart au poids de forme',`${fmt(p.poids,1)} kg pour ${fmt(p.poidsForme,1)} kg de référence (+${fmt(p.poids-p.poidsForme,1)} kg, soit environ ${Math.round((p.poids/p.poidsForme-1)*100)} % de VAM en moins à puissance égale).`]);
   A.push(...bioAlerts());
   if(!DB.bio?.length)A.push(['orange','Data','Pas de suivi biométrique','Saisis ton poids et ta FC de repos dans l\'onglet Biométrie : la FC de repos est le meilleur signal précoce de fatigue ou de maladie.']);
@@ -921,7 +924,7 @@ function renderAnalyse(){
     [(last.tsb>0?'+':'')+fmt(last.tsb,0),'Fraîcheur (TSB)',last.tsb<-30?'red':last.tsb<-10?'orange':'green'],
     [last.acwr==null?'—':fmt(last.acwr,2),'Ratio aigu / chronique',cls(last.acwr,1.3,1.5)],
     [w28.easyPct==null?'—':Math.round(w28.easyPct)+' %','Endurance facile 28 j',w28.easyPct==null?'':w28.easyPct<70?'red':w28.easyPct<80?'orange':'green'],
-    [fmt(w28.renfo/4,1),'Renfo / semaine (28 j)',w28.renfo<4?(w28.renfo?'orange':'red'):'green']];
+    [fmt(w28.renfo/4,1),'Renfo / semaine (28 j)',w28.renfo<4?'red':w28.renfo<6?'orange':'green']];
   $('#aKpis').innerHTML=k.map(([b,s,c])=>`<div class="kpi ${c}"><b>${b}</b><span>${s}</span></div>`).join('');
   $('#aAlerts').innerHTML=alerts().map(([c,who,t,txt])=>`<div class="alert ${c}"><div><span class="who">${who}</span><b>${esc(t)}</b><span class="muted">${esc(txt)}</span></div></div>`).join('')+
     (ST.rzStats?`<p class="muted" style="font-size:13px;margin:8px 0 0">Contrôle croisé Runalyze (${new Date(ST.rzStatsAt).toLocaleDateString('fr-FR')}) : forme ${ST.rzStats.fitness??'—'}, fatigue ${ST.rzStats.fatigue??'—'}, fraîcheur ${ST.rzStats.performance??'—'}, ratio A:C ${ST.rzStats.acuteChronicWorkloadRatio!=null?fmt(ST.rzStats.acuteChronicWorkloadRatio>10?ST.rzStats.acuteChronicWorkloadRatio/100:ST.rzStats.acuteChronicWorkloadRatio,2):'—'}${ST.rzStats.restDays!=null?`, ${fmt(ST.rzStats.restDays,1)} j de repos conseillés`:''}.</p>`:'');
